@@ -1,26 +1,47 @@
 use anyhow::Result;
+use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::info;
+use tracing_subscriber::EnvFilter;
 
-mod api;
-mod config;
-
-use config::AppConfig;
+use pitops::{api::create_router, config::AppConfig};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Initialize logging
-    tracing_subscriber::fmt::init();
+    // Load environment variables
+    dotenvy::dotenv().ok();
 
-    // Load configuration
+    // Initialize logging
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+
+    tracing_subscriber::fmt().with_env_filter(filter).init();
+
+    // Load application configuration
     let config = AppConfig::from_env()?;
 
-    let address = format!("{}:{}", config.host, config.port);
+    // Connect to PostgreSQL
+    info!("Connecting to PostgreSQL...");
+
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&config.database_url)
+        .await?;
+
+    info!("Connected to PostgreSQL.");
+
+    // Run database migrations
+    info!("Running database migrations...");
+
+    sqlx::migrate!("./migrations").run(&pool).await?;
+
+    info!("Database migrations completed.");
 
     // Build application router
-    let app = api::create_router();
+    let app = create_router(pool);
 
-    // Start server
+    // Start HTTP server
+    let address = format!("{}:{}", config.host, config.port);
+
     let listener = TcpListener::bind(&address).await?;
 
     info!("PitOps API listening on http://{}", address);

@@ -3,6 +3,7 @@ use anyhow::{Context, Result};
 pub struct AppConfig {
     pub host: String,
     pub port: u16,
+    pub database_url: String,
 }
 
 impl AppConfig {
@@ -14,6 +15,12 @@ impl AppConfig {
             .parse::<u16>()
             .context("Invalid SERVER_PORT")?;
 
-        Ok(Self { host, port })
+        let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL must be set")?;
+
+        Ok(Self {
+            host,
+            port,
+            database_url,
+        })
     }
 }

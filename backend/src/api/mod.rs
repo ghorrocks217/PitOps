@@ -1,13 +1,15 @@
-use axum::{Json, Router, routing::get};
-use serde_json::json;
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use serde_json::{Value, json};
+use sqlx::PgPool;
 
-pub fn create_router() -> Router {
+pub fn create_router(pool: PgPool) -> Router {
     Router::new()
-        .route("/health", get(health))
         .route("/", get(root))
+        .route("/health", get(health))
+        .with_state(pool)
 }
 
-async fn root() -> Json<serde_json::Value> {
+async fn root() -> Json<Value> {
     Json(json!({
         "name": "PitOps",
         "version": "0.1.0",
@@ -15,8 +17,29 @@ async fn root() -> Json<serde_json::Value> {
     }))
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(json!({
-        "status": "healthy"
-    }))
+async fn health(State(pool): State<PgPool>) -> (StatusCode, Json<Value>) {
+    match sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&pool)
+        .await
+    {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({
+                "status": "healthy",
+                "database": "connected"
+            })),
+        ),
+
+        Err(error) => {
+            tracing::error!("Database health check failed: {}", error);
+
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "status": "unhealthy",
+                    "database": "disconnected"
+                })),
+            )
+        }
+    }
 }
