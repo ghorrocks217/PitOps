@@ -1,34 +1,31 @@
-use pitops::config::AppConfig;
-use pitops::api::create_router;
-
 use anyhow::Result;
 use tokio::net::TcpListener;
 use tracing::info;
 
+mod api;
+mod config;
+
+use config::AppConfig;
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    dotenvy::dotenv().ok();
+    // Initialize logging
+    tracing_subscriber::fmt::init();
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-        ).init();
-
+    // Load configuration
     let config = AppConfig::from_env()?;
 
-    let app = create_router();
+    let address = format!("{}:{}", config.host, config.port);
 
-    let address = format!(
-        "{}:{}",
-        config.host,
-        config.port
-    );
+    // Build application router
+    let app = api::create_router();
 
+    // Start server
     let listener = TcpListener::bind(&address).await?;
 
-    info!("PitOps API running at http://{}", address);
+    info!("PitOps API listening on http://{}", address);
 
     axum::serve(listener, app).await?;
 
-    Ok(());
+    Ok(())
 }
