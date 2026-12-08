@@ -2,10 +2,13 @@ use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::auth;
+
 pub fn create_router(pool: PgPool) -> Router {
     Router::new()
         .route("/", get(root))
         .route("/health", get(health))
+        .nest("/auth", auth::routes(pool.clone()))
         .with_state(pool)
 }
 
@@ -29,9 +32,8 @@ async fn health(State(pool): State<PgPool>) -> (StatusCode, Json<Value>) {
                 "database": "connected"
             })),
         ),
-
         Err(error) => {
-            tracing::error!("Database health check failed: {}", error);
+            tracing::error!("Database health check failed: {error}");
 
             (
                 StatusCode::SERVICE_UNAVAILABLE,
