@@ -29,27 +29,33 @@ impl AppConfig {
 
 
 use anyhow::Result;
+use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::info;
+use tracing_subscriber::EnvFilter;
+
+use pitops::{api::create_router, config::AppConfig};
 
 use pitops::api::create_router;
 use pitops::config::AppConfig;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Load environment variables
     dotenvy::dotenv().ok();
         .with_env_filter(
             tracing_subscriber::EnvFilter::from_default_env()
         )
         .init();
 
+    // Load application configuration
     let config = AppConfig::from_env()?;
 
     let address = format!("{}:{}", config.host, config.port);
 
     let listener = TcpListener::bind(&address).await?;
 
-    info!("PitOps API running at http://{}", address);
+    info!("PitOps API listening on http://{}", address);
 
     let app = create_router();
 
